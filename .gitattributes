@@ -1,0 +1,3 @@
+data/bme280/* -text
+*.jsonl text eol=lf
+*.py text eol=lf
