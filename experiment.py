@@ -1,4 +1,21 @@
-"""Prepare both experiments offline. Network use requires an explicit --live."""
+"""
+Основной управляющий модуль
+
+# Получаем проверочные вопросы
+cases = load_cases()
+
+# Анализируем исходный код
+module = Module()
+
+# Готовим две версии контекста
+batches = prepare(module, cases)
+
+# Вызываем модель
+predictions = execute(...)
+
+# Рассчитываем качество и проверяем по установленным порогам
+results = score(cases, predictions)
+"""
 
 import argparse
 import hashlib

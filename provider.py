@@ -1,4 +1,6 @@
-"""One explicit OpenRouter request. No keys or request bodies in diagnostics."""
+"""
+Скрипт взаимодействия с OpenRouter
+"""
 
 import json
 from http.client import HTTPException, HTTPSConnection
@@ -22,7 +24,14 @@ RESPONSE_FORMAT = {
 
 
 def openrouter(model: str, messages: list[dict], api_key: str) -> dict:
-    """Return line predictions and call metadata. A failed request never counts as []."""
+    """
+    Функция отправляет запрос в OpenRouter
+
+    Входные данные:
+    model: id модели
+    messages: список подготовленных сообщений
+    api_key: API ключ
+    """
     if not model or not model.strip() or not messages or not api_key or not api_key.strip():
         raise RuntimeError("OpenRouter requires a model, messages and API key")
     body = json.dumps({

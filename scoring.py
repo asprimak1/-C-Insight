@@ -1,12 +1,20 @@
-"""Score sets of source lines per case. An empty set denotes abstention."""
+"""
+Модуль оценки качества модели
+
+Сравнивает ответы модели с eval/cases.jsonl
+"""
 
 import json
 import sys
 from pathlib import Path
 
 CASES = Path(__file__).parent / "eval" / "cases.jsonl"
+# здесь выражается критичность выдуманного ответа модели и критичность, что модель что-то не найдет
 MIN_PRECISION = 0.95
 MIN_RECALL = 0.80
+
+# Приоритет отдаётся точности, поскольку ложная зависимость
+# критичнее пропущенной при инженерном анализе кода.
 
 
 def _index(rows, field):

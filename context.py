@@ -1,4 +1,21 @@
-"""Reproducible context retrieval for the pinned BME280 benchmark."""
+"""
+Модуль подготовки контекста для языковой модели.
+
+Реализует синтаксический анализ исходного кода на языке Си
+с использованием Tree-sitter.
+
+Основные задачи:
+    - Извлечение определений функций.
+    - Определение связей между вызываемыми функциями.
+    - Поиск обращений к полям структур.
+    - Формирование контекста для Baseline и Candidate.
+
+Входные данные:
+    Исходный код на Си и исследуемая переменная.
+
+Выходные данные:
+    Подготовленные сообщения для отправки в LLM.
+"""
 
 import hashlib
 import re
@@ -19,6 +36,9 @@ SYSTEM = """Ты проверяешь зависимости в коде Си. �
 
 
 def walk(node):
+    """
+    Рекурсивный обход синтактического дерева по именованным узлам, созданного анализатором
+    """
     yield node
     for child in node.named_children:
         yield from walk(child)
@@ -29,7 +49,7 @@ class Module:
         source = SOURCE.read_bytes()
         if hashlib.sha256(source).hexdigest() != SOURCE_SHA:
             raise ValueError("Source differs from BME280 v3.5.1")
-        # Parse all variants, then discard AST nodes inside the inactive #else.
+        # Построение синтаксического дерева исходного кода на Си
         root = Parser(Language(tree_sitter_c.language())).parse(source).root_node
         if root.has_error:
             raise ValueError("C syntax tree contains errors")
@@ -44,9 +64,16 @@ class Module:
             raise ValueError("Missing expected compile-time switch")
         self.lines = {n: line.rstrip() for n, line in enumerate(raw, 1)
                       if n not in inactive and line.strip() and not line.startswith("#ifdef BME280_DOUBLE_ENABLE")}
+        
+        # Название функции с диапазоном строк
         self.functions = {}
+
+        # Функции, которые она вызывает
         self.calls = {}
+
+        # Поля структур, которые она использует
         self.fields = {}
+
         for f in walk(root):
             if f.type != "function_definition" or f.start_point.row + 1 in inactive:
                 continue
@@ -57,7 +84,12 @@ class Module:
             self.fields[name] = {node.text.decode() for node in walk(f) if node.type == "field_identifier"}
 
     def retrieve(self, line, symbol):
-        """One function, its immediate callers/callees and uses of the same field."""
+        """
+        1. Определяет функцию, которой принадлежит строка line 
+        2. Находит функции, которые вызывют её, вызывает она
+        3. Находит функции использующие поле symbol
+        4. Найденную информацию возвращает списком
+        """
         origin = next((name for name, span in self.functions.items() if line in span), None)
         if origin is None:
             raise ValueError("Target is outside the active functions")
@@ -69,6 +101,9 @@ class Module:
         return [name for name in self.functions if name in names]
 
     def messages(self, line, symbol, question, version):
+        """
+        Формирует сообщения для LLM
+        """
         if version == "baseline":
             selected = self.lines.keys()
         elif version == "candidate":
