@@ -10,12 +10,16 @@
 
 import os
 import json
+import argparse
+import sys
+from hashlib import sha256
+from pathlib import Path
 
 import mlflow
+from mlflow.exceptions import MlflowException
 
-from pathlib import Path
 from scoring import CASES, score
-from hashlib import sha256
+
 
 
 TRACKING_URI = os.getenv(
@@ -159,3 +163,33 @@ def register_run(path: Path) -> str:
         )
 
     return run.info.run_id
+
+def main() -> int:
+    """
+    Импорт в MLflow результаты одной версии
+    """
+    parser = argparse.ArgumentParser(
+        description="Импорт результатов в MLflow"
+    ) # парсер соберет объект Path
+
+    parser.add_argument(
+        "path",
+        type=Path,
+        help="Путь к baseline.jsonl или candidate.jsonl"
+    )
+
+    args = parser.parse_args()
+
+    try:
+        run_id = register_run(args.path)
+
+    except (OSError, ValueError, KeyError, MlflowException) as exc:
+        print(f"Ошибка регистрации: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Run ID: {run_id}")
+
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
