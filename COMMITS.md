@@ -20,6 +20,7 @@
 | `fix` | Исправление ошибки | `fix(eval): ignore duplicate line numbers` |
 | `refactor` | Изменение кода с сохранением поведения | `refactor(llm): extract response validation` |
 | `test` | Тесты | `test(eval): cover empty predictions` |
+| `eval` | Тесты | `eval: add trial eval test with llm request` |
 | `docs` | Документация | `docs: update setup instructions` |
 | `perf` | Оптимизация | `perf(parser): reuse the syntax tree` |
 | `build` | Сборка и зависимости | `build: pin tree-sitter versions` |
