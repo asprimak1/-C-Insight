@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import sys
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -92,6 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", help="Probe one ID with both prompt versions. No gate.")
     parser.add_argument("--live", action="store_true", help="Calls OpenRouter. May incur charges.")
+    parser.add_argument("--trace", action="store_true", help="Trace context preparation in MLflow")
     args = parser.parse_args()
     cases = [json.loads(line) for line in CASES.read_text(encoding="utf-8").splitlines()]
     if args.case:
@@ -99,10 +101,38 @@ def main():
         if not cases:
             parser.error("Unknown case ID")
     module = Module()
-    batches = prepare(module, cases)
+    # trace
+    scope = nullcontext() # использование with при отключенной трассировке
+    if args.trace:
+        import mlflow
+        from tracking import setup_tracking
+
+        setup_tracking()
+        scope = mlflow.start_span("prepare_context") # начал отслеживать операции для trace (для обеих версий)
+
+    with scope as span:
+        if span is not None:
+            span.set_inputs({
+                "case_ids": [row["id"] for row in cases] # сохраняет входы
+            })
+
+        batches = prepare(module, cases)
+        sizes = {
+            version: sum(
+                len(msg[1]["content"]) for _, msg in batch
+            )
+            for version, batch in batches.items()
+        }
+
+        if span is not None:
+            span.set_outputs({ # сохраняет выходы
+                "user_prompt_chars": sizes
+            })
+
     print(f"{len(cases)} cases, {len(module.functions)} active C functions")
-    for version, batch in batches.items():
-        print(version, sum(len(msg[1]["content"]) for _, msg in batch), "user prompt characters")
+
+    for version, size in sizes.items():
+        print(version, size, "user prompt characters")
     if args.case:
         q = cases[0]
         print(q["symbol"], q["line"], q["question"])
