@@ -1,0 +1,20 @@
+{
+  "started_utc": "2026-12-20T14:49:45.786437+00:00",
+  "requested_model": "openai/gpt-4.1-mini",
+  "temperature": 0,
+  "eval_sha256": "2644c41d394519fcb59bd6efd801b63f2800b03abfe924207b885c11f10c6d0f",
+  "source_sha256": "7de1e7d3082b85e90db1daa34573ba77553a7caf44e06e216de5216b7ed4fa12",
+  "system_sha256": "2928053d19f5d63dde6b57fd8cf55e25afff5511d72c6fc91e0aa5ac8acda313",
+  "code_sha256": {
+    "context.py": "f737cafb9eceb3195ba8f81602895255be09b6f5fa0a06b0e09a8be51af4425e",
+    "experiment.py": "a6deca77f337dd58856fe91d4a1f924f1496afc2c4528b9179e94be5b884153a",
+    "provider.py": "be9cdf586cccd6c8501f795663d311678f42df2df07e4e40c81467c0d3803c79",
+    "scoring.py": "0e6c93ad71a7e0234f0916a4cc61c3421ddb934202c3853d2ad5677e9c57cddf"
+  },
+  "python": "3.14.2 (tags/v3.14.2:df79316, Dec  5 2025, 17:18:21) [MSC v.1944 64 bit (AMD64)]",
+  "dependencies": [
+    "tree-sitter==0.27.0",
+    "tree-sitter-c==0.24.2",
+    "mlflow==3.18.2"
+  ]
+}
