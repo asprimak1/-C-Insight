@@ -36,6 +36,83 @@ VERSIONS = ("baseline", "candidate")
 def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
+def trace_span(name, enabled, kind="CHAIN"):
+    """Создаёт Span при включённой трассировке."""
+
+    if not enabled:
+        return nullcontext()
+
+    import mlflow
+    return mlflow.start_span(name, span_type=kind)
+
+def run_one(module, row, version, *, model=None, key=None, trace=False):
+    """Обрабатывает один вопрос для одной версии решения."""
+
+    with trace_span("analyze_variable", trace) as root:
+        if trace:
+            root.set_inputs({
+                "case_id": row["id"],
+                "version": version,
+                "mode": "prepare" if model is None else "live",
+                "model": model,
+            })
+
+        # 1. Подготовка контекста
+        with trace_span("prepare_context", trace) as ctx:
+
+            messages = module.messages(
+                row["line"],
+                row["symbol"],
+                row["question"],
+                version
+            )
+
+            info = {
+                "user_prompt_chars": len(messages[1]["content"])
+            }
+
+            if trace:
+                ctx.set_outputs(info)
+
+        # Офлайн-режим
+        if model is None:
+            if trace:
+                root.set_outputs(info)
+
+            return messages, None
+
+        # 2. Запрос к языковой модели
+        with trace_span("llm_request", trace, "LLM") as llm:
+
+            if trace:
+                llm.set_inputs({"model": model, **info})
+
+            result = openrouter(model, messages, key)
+
+            if trace:
+                llm.set_outputs({"lines": result["lines"], "latency_ms": result.get("latency_ms")})
+
+        # Формирование результата
+        prediction = {
+            "id": row["id"],
+            "version": version,
+            "request_sha256": digest(
+                json.dumps(messages, ensure_ascii=False).encode()
+            ),
+            **result,
+        }
+
+        # 3. Оценка отдельного ответа
+        if trace:
+            with trace_span("evaluate", trace, "EVALUATOR") as ev:
+
+                report = score([row], [prediction])
+                ev.set_outputs({k: report[k] for k in ("tp", "fp", "fn")})
+
+            root.set_outputs({"lines": result["lines"]})
+            prediction["trace_id"] = root.trace_id # связывает сохраненный ответ с конкретной трассов MLflow
+
+        return messages, prediction
 
 def prepare(module, cases):
     batches = {version: [] for version in VERSIONS}
