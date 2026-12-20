@@ -64,7 +64,13 @@ class Module:
             raise ValueError("Missing expected compile-time switch")
         self.lines = {n: line.rstrip() for n, line in enumerate(raw, 1)
                       if n not in inactive and line.strip() and not line.startswith("#ifdef BME280_DOUBLE_ENABLE")}
-        
+        # Индекс идентификаторов и обращений к полям структур
+        self.mentions = {
+            (node.start_point.row + 1, node.text.decode("utf-8"))
+            for node in walk(root)
+            if node.type in {"identifier", "field_expression"}
+            and node.start_point.row + 1 in self.lines
+        }
         # Название функции с диапазоном строк
         self.functions = {}
 
@@ -82,6 +88,10 @@ class Module:
             self.calls[name] = {node.child_by_field_name("function").text.decode()
                                 for node in walk(f) if node.type == "call_expression"}
             self.fields[name] = {node.text.decode() for node in walk(f) if node.type == "field_identifier"}
+    
+    def has_symbol(self, line, symbol):
+        """Проверяет наличие идентификатора в указанной строке."""
+        return (line, symbol) in self.mentions
 
     def retrieve(self, line, symbol):
         """

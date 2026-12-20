@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from context import Module
-from experiment import execute, prepare
+from experiment import execute, prepare, run_one
 from scoring import CASES
 
 
@@ -40,6 +40,33 @@ class ContextTests(unittest.TestCase):
     def test_labels_do_not_enter_retrieval(self):
         unlabeled = [{k: row[k] for k in ("id", "line", "symbol", "question")} for row in self.cases]
         self.assertEqual(self.batch, prepare(self.module, unlabeled))
+
+    def test_candidate_symbol_filter(self):
+        # D03 и N01 проверяют разные имена в одной и той же строке 1050.
+        for case_id, raw_lines, found, expected in [
+            ("D03", [1048, 1049], True, [1048, 1049]),
+            ("N01", [1048, 1049], False, []),
+            ("N02", [1140], False, []),
+        ]:
+            with self.subTest(case=case_id):
+                row = next(c for c in self.cases if c["id"] == case_id)
+                answer = {"lines": raw_lines.copy()}
+                with patch("experiment.openrouter", return_value=answer) as request:
+                    _, pred = run_one(self.module, row, "candidate", model="mock")
+
+                request.assert_called_once()
+                self.assertIs(pred["symbol_found"], found)
+                self.assertEqual(pred["raw_lines"], raw_lines)
+                self.assertEqual(pred["lines"], expected)
+
+    def test_baseline_keeps_model_answer(self):
+        row = next(c for c in self.cases if c["id"] == "N01")
+        with patch("experiment.openrouter", return_value={"lines": [1038]}):
+            _, pred = run_one(self.module, row, "baseline", model="mock")
+
+        self.assertEqual(pred["lines"], [1038])
+        self.assertNotIn("symbol_found", pred)
+        self.assertNotIn("raw_lines", pred)
 
     def test_mock_failure_cannot_be_a_release(self):
         with TemporaryDirectory() as work, patch("experiment.openrouter", side_effect=RuntimeError("timeout")):

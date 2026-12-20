@@ -149,6 +149,20 @@ def run_one(module, row, version, *, model=None, key=None, trace=False):
             if trace:
                 llm.set_outputs({"lines": result["lines"], "latency_ms": result.get("latency_ms")})
 
+        # Проверка наличия переменной в целевой строке
+        if version == "candidate":
+            found = module.has_symbol(row["line"], row["symbol"])
+
+            result = {
+                **result,
+                "raw_lines": result["lines"],
+                "symbol_found": found,
+                "lines": result["lines"] if found else [],
+            }
+
+            if trace:
+                root.set_attribute("symbol_found", found)
+
         # Формирование результата
         prediction = {
             "id": row["id"],
