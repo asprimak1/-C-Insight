@@ -45,13 +45,13 @@ class ContextTests(unittest.TestCase):
         with TemporaryDirectory() as work, patch("experiment.openrouter", side_effect=RuntimeError("timeout")):
             run = Path(work) / "run"
             with self.assertRaises(RuntimeError):
-                execute(self.cases, self.batch, "mock", "ignored", run)
+                execute(self.cases, self.module, "mock", "ignored", run)
             self.assertFalse((run / "comparison.json").exists())
 
     def test_mock_empty_predictions_block_release(self):
         with TemporaryDirectory() as work, patch("experiment.openrouter", return_value={"lines": [], "model": "mock"}):
             run = Path(work) / "run"
-            self.assertEqual(execute(self.cases, self.batch, "mock", "ignored", run), 1)
+            self.assertEqual(execute(self.cases, self.module, "mock", "ignored", run), 1)
             result = json.loads((run / "comparison.json").read_text())
             self.assertFalse(result["candidate"]["passed"])
             self.assertGreater(result["baseline"]["fn"], 0)

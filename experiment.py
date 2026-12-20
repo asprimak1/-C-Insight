@@ -1,20 +1,8 @@
-"""
-Основной управляющий модуль
+"""Сравнение двух способов подготовки контекста для анализа C-кода.
 
-# Получаем проверочные вопросы
-cases = load_cases()
-
-# Анализируем исходный код
-module = Module()
-
-# Готовим две версии контекста
-batches = prepare(module, cases)
-
-# Вызываем модель
-predictions = execute(...)
-
-# Рассчитываем качество и проверяем по установленным порогам
-results = score(cases, predictions)
+Baseline передаёт модели весь активный код модуля, а candidate — функции,
+отобранные с помощью Tree-sitter. По умолчанию скрипт готовит сообщения
+для обеих версий без обращения к OpenRouter.
 """
 
 import argparse
@@ -36,6 +24,7 @@ VERSIONS = ("baseline", "candidate")
 def digest(blob):
     return hashlib.sha256(blob).hexdigest()
 
+
 def trace_span(name, enabled, kind="CHAIN"):
     """Создаёт Span при включённой трассировке."""
 
@@ -44,6 +33,7 @@ def trace_span(name, enabled, kind="CHAIN"):
 
     import mlflow
     return mlflow.start_span(name, span_type=kind)
+
 
 def run_one(module, row, version, *, model=None, key=None, trace=False):
     """Обрабатывает один вопрос для одной версии решения."""
@@ -110,20 +100,26 @@ def run_one(module, row, version, *, model=None, key=None, trace=False):
                 ev.set_outputs({k: report[k] for k in ("tp", "fp", "fn")})
 
             root.set_outputs({"lines": result["lines"]})
-            prediction["trace_id"] = root.trace_id # связывает сохраненный ответ с конкретной трассов MLflow
+            # Связываем сохранённый ответ с трассой MLflow.
+            prediction["trace_id"] = root.trace_id
 
         return messages, prediction
 
-def prepare(module, cases):
+
+def prepare(module, cases, *, trace=False):
+    """Подготавливает сообщения для офлайн-режима."""
+
     batches = {version: [] for version in VERSIONS}
+
     for row in cases:
         for version in VERSIONS:
-            messages = module.messages(row["line"], row["symbol"], row["question"], version)
+            messages, _ = run_one(module, row, version, trace=trace)
             batches[version].append((row["id"], messages))
+
     return batches
 
 
-def execute(cases, batches, model, key, out):
+def execute(cases, module, model, key, out, *, trace=False):
     out.mkdir(parents=True, exist_ok=False)
     metadata = {
         "started_utc": datetime.now(timezone.utc).isoformat(),
@@ -141,21 +137,41 @@ def execute(cases, batches, model, key, out):
     save("metadata.json", metadata)
     actual_models = set()
     reports = {}
-    for version, batch in batches.items():
+    for version in VERSIONS:
         predictions = []
-        with (out / f"{version}.jsonl").open("x", encoding="utf-8") as log:
-            for case_id, messages in batch:
-                print(version, case_id, flush=True)
-                result = openrouter(model, messages, key)
-                actual_models.add(result["model"])
-                prediction = {"id": case_id, "version": version,
-                              "request_sha256": digest(json.dumps(messages, ensure_ascii=False).encode()),
-                              **result}
+        total_chars = 0
+
+        with (out / f"{version}.jsonl").open(
+            "x", encoding="utf-8"
+        ) as log:
+
+            for row in cases:
+                print(version, row["id"], flush=True)
+                messages, prediction = run_one(
+                    module,
+                    row,
+                    version,
+                    model=model,
+                    key=key,
+                    trace=trace
+                )
+
+                total_chars += len(messages[1]["content"])
+                actual_models.add(prediction["model"])
+
                 log.write(json.dumps(prediction, ensure_ascii=False) + "\n")
                 log.flush()
+
                 if len(actual_models) != 1:
-                    raise RuntimeError("The provider changed the model. Comparison cancelled.")
+                    raise RuntimeError(
+                        "The provider changed the model. "
+                        "Comparison cancelled."
+                    )
+
                 predictions.append(prediction)
+
+        print(version, total_chars, "user prompt characters")
+
         if len(cases) > 1:
             reports[version] = score(cases, predictions)
     if reports:
@@ -166,64 +182,77 @@ def execute(cases, batches, model, key, out):
     return 0
 
 
-def main():
+def main() -> int:
+    """Выбирает режим эксперимента и запускает обе версии решения.
+
+    Загружает вопросы из eval/cases.jsonl и анализирует исходный C-модуль.
+    Флаг --case ограничивает проверку одним вопросом без решения о выпуске.
+
+    В офлайн-режиме prepare() формирует сообщения и позволяет вывести их
+    суммарный размер для каждой версии. С флагом --live функция execute()
+    отправляет запросы через OpenRouter и сохраняет ответы в artifacts/.
+    Для этого нужны переменные OPENROUTER_MODEL и OPENROUTER_API_KEY.
+    При полном прогоне score() оценивает обе версии по всему набору.
+
+    С флагом --trace MLflow записывает отдельную трассу для каждой пары
+    вопроса и версии. В ней видна подготовка контекста, а при --live
+    также вызов модели и оценка отдельного ответа.
+
+    Возвращает 0 при успешной подготовке, завершении одиночной пробы
+    или допуске кандидата и 1, если кандидат не прошёл проверку качества.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", help="Probe one ID with both prompt versions. No gate.")
     parser.add_argument("--live", action="store_true", help="Calls OpenRouter. May incur charges.")
-    parser.add_argument("--trace", action="store_true", help="Trace context preparation in MLflow")
+    parser.add_argument("--trace", action="store_true", help="Trace each case and version in MLflow.")
     args = parser.parse_args()
     cases = [json.loads(line) for line in CASES.read_text(encoding="utf-8").splitlines()]
     if args.case:
         cases = [row for row in cases if row["id"] == args.case]
         if not cases:
             parser.error("Unknown case ID")
+
     module = Module()
-    # trace
-    scope = nullcontext() # использование with при отключенной трассировке
     if args.trace:
-        import mlflow
         from tracking import setup_tracking
-
         setup_tracking()
-        scope = mlflow.start_span("prepare_context") # начал отслеживать операции для trace (для обеих версий)
-
-    with scope as span:
-        if span is not None:
-            span.set_inputs({
-                "case_ids": [row["id"] for row in cases] # сохраняет входы
-            })
-
-        batches = prepare(module, cases)
-        sizes = {
-            version: sum(
-                len(msg[1]["content"]) for _, msg in batch
-            )
-            for version, batch in batches.items()
-        }
-
-        if span is not None:
-            span.set_outputs({ # сохраняет выходы
-                "user_prompt_chars": sizes
-            })
 
     print(f"{len(cases)} cases, {len(module.functions)} active C functions")
 
-    for version, size in sizes.items():
-        print(version, size, "user prompt characters")
     if args.case:
         q = cases[0]
+
         print(q["symbol"], q["line"], q["question"])
         print("Candidate functions:", ", ".join(module.retrieve(q["line"], q["symbol"])))
+
+    # Офлайн-режим
     if not args.live:
+        batches = prepare(module, cases, trace=args.trace)
+
+        for version, batch in batches.items():
+            size = sum(len(msg[1]["content"]) for _, msg in batch)
+            print(version, size, "user prompt characters")
+
         print("Offline preparation only. No inference, no release decision.")
         return 0
+
+    # Реальный эксперимент
     model = os.environ.get("OPENROUTER_MODEL", "").strip()
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+
     if not model or not key:
         parser.error("Set OPENROUTER_MODEL and OPENROUTER_API_KEY in this process.")
-    out = ROOT / "artifacts" / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8])
+
+    out = ROOT / "artifacts" / (
+        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        + "-" + uuid4().hex[:8]
+    )
+
     print("Run directory:", out)
-    return execute(cases, batches, model, key, out)
+
+    return execute(
+        cases, module, model, key, out, trace=args.trace
+    )
 
 
 if __name__ == "__main__":
