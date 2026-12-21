@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+mlflow.db*
+mlruns
+mlartifacts
+artifacts/candidate-v2
