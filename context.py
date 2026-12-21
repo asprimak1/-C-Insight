@@ -74,6 +74,9 @@ class Module:
         # Название функции с диапазоном строк
         self.functions = {}
 
+        # Сохраняет узлы синтансического дерева, по которым можем пройтись повторно
+        self.bodies = {}
+
         # Функции, которые она вызывает
         self.calls = {}
 
@@ -88,10 +91,34 @@ class Module:
             self.calls[name] = {node.child_by_field_name("function").text.decode()
                                 for node in walk(f) if node.type == "call_expression"}
             self.fields[name] = {node.text.decode() for node in walk(f) if node.type == "field_identifier"}
+            self.bodies[name] = f.child_by_field_name("body")
     
     def has_symbol(self, line, symbol):
         """Проверяет наличие идентификатора в указанной строке."""
         return (line, symbol) in self.mentions
+
+    def function_at(self, line):
+        """Возвращает имя активной функции, содержащей строку."""
+        for name, span in self.functions.items():
+            if line in span:
+                return name
+        raise ValueError("Target is outside the active functions")
+
+    def assignments_before(self, line, symbol):
+        """Находит присваивания symbol до строки line в той же функции."""
+        body = self.bodies[self.function_at(line)]
+        writes = []
+
+        for node in walk(body):
+            if node.type != "assignment_expression":
+                continue
+            number = node.start_point.row + 1
+            if number >= line or number not in self.lines:
+                continue
+            left = node.child_by_field_name("left")
+            if left.text.decode("utf-8") == symbol:
+                writes.append(number)
+        return writes
 
     def retrieve(self, line, symbol):
         """
@@ -100,9 +127,7 @@ class Module:
         3. Находит функции использующие поле symbol
         4. Найденную информацию возвращает списком
         """
-        origin = next((name for name, span in self.functions.items() if line in span), None)
-        if origin is None:
-            raise ValueError("Target is outside the active functions")
+        origin = self.function_at(line)
         names = {origin} | self.calls[origin]
         names.update(name for name, calls in self.calls.items() if origin in calls)
         if "->" in symbol or "." in symbol:
