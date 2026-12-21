@@ -149,7 +149,7 @@ def run_one(module, row, version, *, model=None, key=None, trace=False):
             if trace:
                 llm.set_outputs({"lines": result["lines"], "latency_ms": result.get("latency_ms")})
 
-        # Проверка наличия переменной в целевой строке
+        # Сохраняем исходный ответ модели и проверяем его по дереву C-кода.
         if version == "candidate":
             found = module.has_symbol(row["line"], row["symbol"])
 
@@ -157,7 +157,9 @@ def run_one(module, row, version, *, model=None, key=None, trace=False):
                 **result,
                 "raw_lines": result["lines"],
                 "symbol_found": found,
-                "lines": result["lines"] if found else [],
+                "lines": module.refine_lines(
+                    row["line"], row["symbol"], row["question"], result["lines"]
+                ),
             }
 
             if trace:

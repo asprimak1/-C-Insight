@@ -175,6 +175,71 @@ class Module:
 
         return sorted(visit(body, set()))
 
+    def _rhs_writes(self, body, line, symbol):
+        """Находит последние записи операндов правой части в одном линейном блоке."""
+        target = next((
+            n for n in walk(body)
+            if n.type == "assignment_expression"
+            and n.start_point.row + 1 == line
+            and n.child_by_field_name("left").text.decode() == symbol
+        ), None)
+        if target is None or target.parent.type != "expression_statement":
+            return None
+
+        rhs = target.child_by_field_name("right")
+        names = {n.text for n in walk(rhs) if n.type == "identifier"}
+        if not names:
+            return None
+
+        # Идём от места чтения назад до первой записи каждого операнда.
+        writes = set()
+        stmt = target.parent.prev_named_sibling
+        while names and stmt and stmt.type in {"comment", "expression_statement"}:
+            for expr in stmt.named_children:
+                if expr.type == "assignment_expression":
+                    name = expr.child_by_field_name("left").text
+                    if name in names:
+                        writes.add(expr.start_point.row + 1)
+                        names.remove(name)
+            stmt = stmt.prev_named_sibling
+        return None if names else writes
+
+    def refine_lines(self, line, symbol, question, raw):
+        """Проверяет ссылки модели по дереву C-кода. Для return вычисляет ответ по веткам."""
+        if not self.has_symbol(line, symbol):
+            return []
+
+        q = question.lower()
+        body = self.bodies[self.function_at(line)]
+        if re.search(r"\breturn\b", q):
+            writes = self.last_writes_before_return(line, symbol)
+            return raw if writes is None else writes
+
+        if re.search(r"\bif\b", q):
+            valid = {
+                n.start_point.row + 1 for n in walk(body)
+                if n.type == "if_statement"
+                and n.start_point.row + 1 < line <= n.end_point.row + 1
+            }
+        elif "вызов" in q:
+            # Проверяем вид операции. Связь между вызовами определяет модель.
+            valid = set()
+            for name in self.retrieve(line, symbol):
+                for n in walk(self.bodies[name]):
+                    if n.type == "call_expression" or (
+                        n.type == "assignment_expression"
+                        and n.child_by_field_name("left").text.decode() == symbol
+                    ):
+                        valid.add(n.start_point.row + 1)
+        elif "последн" in q and "правой част" in q:
+            valid = self._rhs_writes(body, line, symbol)
+            if valid is None:
+                return raw
+        else:
+            return raw
+
+        return sorted(set(raw) & valid)
+
     def retrieve(self, line, symbol):
         """
         1. Определяет функцию, которой принадлежит строка line 

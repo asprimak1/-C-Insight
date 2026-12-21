@@ -1,0 +1,25 @@
+{
+  "tp": 25,
+  "fp": 0,
+  "fn": 2,
+  "precision": 1.0,
+  "recall": 0.9259259259259259,
+  "refusals_ok": true,
+  "passed": true,
+  "errors": [
+    {
+      "id": "F01",
+      "extra_lines": [],
+      "missing_lines": [
+        772
+      ]
+    },
+    {
+      "id": "F02",
+      "extra_lines": [],
+      "missing_lines": [
+        772
+      ]
+    }
+  ]
+}
