@@ -1,0 +1,92 @@
+﻿[
+    {
+        "request_id":  "eea2940876194100b0610d69c5b3b542",
+        "route":  "/health",
+        "version":  "candidate-v2",
+        "mode":  "replay",
+        "status":  200,
+        "latency_ms":  2.17,
+        "question_chars":  null,
+        "line_count":  null
+    },
+    {
+        "request_id":  "b2c806918321426badb5a1b18129372a",
+        "route":  "/version",
+        "version":  "candidate-v2",
+        "mode":  "replay",
+        "status":  200,
+        "latency_ms":  1.15,
+        "question_chars":  null,
+        "line_count":  null
+    },
+    {
+        "request_id":  "48bb8a0a91084366a9f4a3b51a8715a3",
+        "route":  "/ask",
+        "version":  "candidate-v2",
+        "mode":  "replay",
+        "status":  200,
+        "latency_ms":  2.2,
+        "question_chars":  116,
+        "line_count":  4
+    },
+    {
+        "request_id":  "b2bdc060fd074c00a548851bdd4851c7",
+        "route":  "/health",
+        "version":  "candidate-v2",
+        "mode":  "live",
+        "status":  200,
+        "latency_ms":  1.52,
+        "question_chars":  null,
+        "line_count":  null
+    },
+    {
+        "request_id":  "526847a7aa60419581eb18a788e17d38",
+        "route":  "/version",
+        "version":  "candidate-v2",
+        "mode":  "live",
+        "status":  200,
+        "latency_ms":  0.96,
+        "question_chars":  null,
+        "line_count":  null
+    },
+    {
+        "request_id":  "c4550d5fe15b4ad294043db2629f8c94",
+        "route":  "/ask",
+        "version":  "candidate-v2",
+        "mode":  "live",
+        "status":  503,
+        "latency_ms":  1.84,
+        "question_chars":  116,
+        "line_count":  null
+    },
+    {
+        "request_id":  "986e44966ede4ea7a4a772855279b36a",
+        "route":  "/health",
+        "version":  "candidate-v2",
+        "mode":  "replay",
+        "status":  200,
+        "latency_ms":  5.25,
+        "question_chars":  null,
+        "line_count":  null
+    },
+    {
+        "request_id":  "d879020403b04f4ca3239140f20e76e1",
+        "route":  "/version",
+        "version":  "candidate-v2",
+        "mode":  "replay",
+        "status":  200,
+        "latency_ms":  3.57,
+        "question_chars":  null,
+        "line_count":  null
+    },
+    {
+        "request_id":  "2768a8e95b9e4ba9af0553a9dc7ec939",
+        "route":  "/ask",
+        "version":  "candidate-v2",
+        "mode":  "replay",
+        "status":  200,
+        "latency_ms":  11.68,
+        "question_chars":  116,
+        "line_count":  4
+    }
+]
