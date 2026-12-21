@@ -23,6 +23,34 @@ class ContextTests(unittest.TestCase):
         self.assertNotIn(1344, self.module.lines)
         self.assertIn(1491, self.module.lines)
 
+    def test_pressure_overwrites_before_return(self):
+        self.assertEqual(
+            self.module.assignments_before(1200, "pressure"),
+            [1180, 1181, 1184, 1188, 1192, 1197],
+        )
+        self.assertEqual(
+            self.module.last_writes_before_return(1200, "pressure"),
+            [1184, 1188, 1192, 1197],
+        )
+
+    def test_last_writes_across_branches(self):
+        for line, symbol, expected in [
+            (1152, "temperature", [1141, 1145, 1149]),
+            (1238, "humidity", [1227, 1231, 1235]),
+            (1548, "settings_changed", [1540, 1545]),
+        ]:
+            with self.subTest(line=line, symbol=symbol):
+                self.assertEqual(self.module.last_writes_before_return(line, symbol), expected)
+
+    def test_last_writes_require_matching_return(self):
+        self.assertIsNone(self.module.last_writes_before_return(1184, "pressure"))
+        self.assertIsNone(self.module.last_writes_before_return(1200, "var1"))
+
+    def test_last_writes_decline_loops(self):
+        for line in (548, 707):  # for, do...while
+            with self.subTest(line=line):
+                self.assertIsNone(self.module.last_writes_before_return(line, "rslt"))
+
     def test_evidence_visible_and_question_unchanged(self):
         self.assertEqual(len(self.cases), 12)
         self.assertEqual(len({case["id"] for case in self.cases}), 12)

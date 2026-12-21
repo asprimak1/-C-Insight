@@ -8,6 +8,7 @@
     - Извлечение определений функций.
     - Определение связей между вызываемыми функциями.
     - Поиск обращений к полям структур.
+    - Поиск последних присваиваний перед возвратом переменной.
     - Формирование контекста для Baseline и Candidate.
 
 Входные данные:
@@ -74,7 +75,7 @@ class Module:
         # Название функции с диапазоном строк
         self.functions = {}
 
-        # Сохраняет узлы синтансического дерева, по которым можем пройтись повторно
+        # Тела функций для повторного обхода синтаксического дерева
         self.bodies = {}
 
         # Функции, которые она вызывает
@@ -92,7 +93,7 @@ class Module:
                                 for node in walk(f) if node.type == "call_expression"}
             self.fields[name] = {node.text.decode() for node in walk(f) if node.type == "field_identifier"}
             self.bodies[name] = f.child_by_field_name("body")
-    
+
     def has_symbol(self, line, symbol):
         """Проверяет наличие идентификатора в указанной строке."""
         return (line, symbol) in self.mentions
@@ -104,11 +105,8 @@ class Module:
                 return name
         raise ValueError("Target is outside the active functions")
 
-    def assignments_before(self, line, symbol):
-        """Находит присваивания symbol до строки line в той же функции."""
-        body = self.bodies[self.function_at(line)]
-        writes = []
-
+    def _assignment_nodes_before(self, body, line, symbol):
+        """Возвращает узлы присваиваний, чтобы различать операции на одной строке."""
         for node in walk(body):
             if node.type != "assignment_expression":
                 continue
@@ -117,8 +115,65 @@ class Module:
                 continue
             left = node.child_by_field_name("left")
             if left.text.decode("utf-8") == symbol:
-                writes.append(number)
-        return writes
+                yield node
+
+    def assignments_before(self, line, symbol):
+        """Находит присваивания symbol до строки line в той же функции."""
+        body = self.bodies[self.function_at(line)]
+        return [
+            node.start_point.row + 1
+            for node in self._assignment_nodes_before(body, line, symbol)
+        ]
+
+    def last_writes_before_return(self, line, symbol):
+        """Находит последние прямые присваивания по веткам перед return symbol.
+
+        Учитывает последовательные операторы и ветки if/else. Возвращает None,
+        если строка не содержит конечный return указанной переменной или
+        в функции есть ранний выход, цикл, switch или goto.
+        """
+        body = self.bodies[self.function_at(line)]
+        statements = [n for n in body.named_children if n.type != "comment"]
+        if not statements:
+            return None
+
+        ret = statements[-1]
+        if ret.type != "return_statement" or ret.start_point.row + 1 != line:
+            return None
+        values = [n for n in ret.named_children if n.type != "comment"]
+        if (len(values) != 1 or values[0].type != "identifier"
+                or values[0].text.decode("utf-8") != symbol):
+            return None
+
+        unsupported = {"return_statement", "for_statement", "while_statement",
+                       "do_statement", "switch_statement", "goto_statement"}
+        if any(n.type in unsupported for stmt in statements[:-1] for n in walk(stmt)):
+            return None
+
+        writes = set(self._assignment_nodes_before(body, line, symbol))
+
+        def visit(node, current):
+            if node is None:
+                # Без else по ложной ветке сохраняются предыдущие присваивания.
+                return current
+
+            if node.type == "if_statement":
+                yes = node.child_by_field_name("consequence")
+                no = node.child_by_field_name("alternative")
+                return visit(yes, current) | visit(no, current)
+
+            if node.type in {"compound_statement", "else_clause"}:
+                for child in node.named_children:
+                    current = visit(child, current)
+
+            if node.type == "expression_statement":
+                for expr in node.named_children:
+                    if expr in writes:
+                        return {expr.start_point.row + 1}
+
+            return current
+
+        return sorted(visit(body, set()))
 
     def retrieve(self, line, symbol):
         """
