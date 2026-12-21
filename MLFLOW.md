@@ -1,26 +1,59 @@
-# MLflow для C-Insight
+# Эксперимент C-Insight в MLflow
 
-В первом терминале PowerShell запусти сервер из корня проекта. Оставь терминал открытым.
+[Назад к проекту](README.md) · [Результаты и ID исходных запусков](project_passport.md)
+
+Сравнение можно открыть в своей базе MLflow без вызова OpenRouter. Для этого понадобятся полные зависимости из `requirements.txt`. Все команды выполняются из корня проекта в PowerShell.
+
+## 1. Запустить сервер
 
 ```powershell
-.\.venv\Scripts\mlflow.exe server --backend-store-uri sqlite:///mlflow.db --artifacts-destination ./mlartifacts --host 127.0.0.1 --port 5000
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\mlflow.exe server --backend-store-uri sqlite:///mlflow.db --artifacts-destination ./mlartifacts --host 127.0.0.1 --port 5000 --workers 1
 ```
 
-## Проверка без API-ключа
+Оставьте терминал открытым. В [MLflow](http://127.0.0.1:5000) эксперимент появится после импорта. На Windows предупреждение о недоступности фоновых заданий MLflow не мешает регистрации запусков и промптов.
 
-Во втором терминале из того же каталога зарегистрируй результаты. Первую команду выполни только для новой базы, если полного запуска Baseline ещё нет.
+## 2. Загрузить результаты в новую базу
+
+Во втором терминале выполните команды по порядку. Если порт 5000 занят, укажите один и тот же свободный порт в `--port` и `MLFLOW_TRACKING_URI`.
 
 ```powershell
+$env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
 .\.venv\Scripts\python.exe tracking.py .\artifacts\20261220T144945Z-5aa52356\baseline.jsonl
 .\.venv\Scripts\python.exe registry.py
 ```
 
-`registry.py` найдёт полный запуск Candidate v1 или импортирует его из сохранённых результатов. Промпт регистрируется после успешной проверки Candidate v2. Для повторной оценки новые расходы на API равны нулю.
+[tracking.py](tracking.py) при каждом вызове создаёт новый запуск Baseline. Если он уже есть, пропустите эту команду.
 
-В [MLflow](http://127.0.0.1:5000) открой эксперимент `C-Insight`.
+[registry.py](registry.py) повторно оценивает Candidate v2 и останавливается при провале проверки качества. После допуска он находит или импортирует Candidate v1, записывает результат v2 и связывает его с версией промпта `c_insight`. Повтор с теми же входами в той же базе возвращает существующие Run ID и Prompt URI.
 
-| Где смотреть | Что проверить |
+## 3. Сравнить три запуска
+
+В эксперименте **C-Insight** откройте **Model training → Runs**. У каждой новой базы будут собственные идентификаторы.
+
+| Запуск | Что посмотреть |
 |---|---|
-| Model training → Runs → candidate-v2-replay | Тег `quality_gate` равен `passed`, `source_run_id` указывает на Candidate v1 |
-| Artifacts | `candidate.jsonl`, `metadata.json`, `report.json` |
-| GenAI → Prompts → c_insight | Тег `run_id` версии промпта совпадает с ID запуска `candidate-v2-replay` |
+| `baseline-full` | 7 лишних ссылок. В `errors.json` видно, на каких вопросах ошиблась модель. |
+| `candidate-full` | 9 лишних ссылок при меньшем контексте. Сравните `prompt_tokens` и `cost_usd` с Baseline. |
+| `candidate-v2-replay` | `quality_gate=passed`, `api_calls=0`. Тег `source_run_id` ведёт к исходному Candidate v1. |
+
+В **GenAI → Prompts → c_insight** тег `run_id` указывает на запуск v2. Обратная ссылка хранится в его теге `prompt_uri`. В реестре находится шаблон сообщений с параметрами генерации. Логика проверки ссылок версионируется в [context.py](context.py).
+
+## Как читать трассу D06
+
+[Сокращённая трасса исходного запроса](artifacts/trace-d06.json) сохраняет ID, связи, время, входы и выходы операций. Внешний вызов завершился успешно, хотя ответ оказался неверным.
+
+| Операция | Время, мс | Результат |
+|---|---:|---|
+| `analyze_variable` | 1 472,47 | Корневая операция для D06, включает три вложенные |
+| ↳ `prepare_context` | 0,45 | 3 375 символов в пользовательском сообщении |
+| ↳ `llm_request` | 1 469,99 | Модель предложила `[1200]` |
+| ↳ `evaluate` | 0,41 | Одна лишняя ссылка и четыре пропущенные |
+
+Импорт сохранённых ответов создаёт записи экспериментов. Исходные трассы в новой базе автоматически не появятся. Чтобы проверить трассировку без оплаты, можно записать подготовку контекста.
+
+```powershell
+.\.venv\Scripts\python.exe experiment.py --case D06 --trace
+```
+
+В **Traces** появятся две трассы, по одной для каждого способа отбора кода. В каждой будет `prepare_context`. Вложенные операции `llm_request` и `evaluate` появляются при [запуске с внешней моделью](README.md#как-повторить-проверку).

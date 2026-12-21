@@ -1,0 +1,59 @@
+{
+  "dag": "c_insight_release",
+  "upstream": {
+    "prepare": [],
+    "evaluate": [
+      "prepare"
+    ],
+    "validate": [
+      "evaluate"
+    ],
+    "publish": [
+      "validate"
+    ]
+  },
+  "runs": [
+    {
+      "version": "candidate-v2",
+      "dag_run_id": "manual__2026-12-21T16:17:54.075749+00:00",
+      "pipeline_id": "9a68c862dc5c4601839918c11a09cd75",
+      "state": "success",
+      "tasks": {
+        "evaluate": "success",
+        "prepare": "success",
+        "publish": "success",
+        "validate": "success"
+      },
+      "report_sha256": "9ce406514e91f3a7dd2121436ad293717187a8c852d86dfbe5f83b72ce5ec894",
+      "release_sha256": "0587670520d7c34124239d606e881cee071586fa35efd824a8ce95be06f0e80c"
+    },
+    {
+      "version": "baseline",
+      "dag_run_id": "manual__2026-12-21T16:17:59.716733+00:00",
+      "pipeline_id": "82168ae7b0674261a07cc8178d3b0067",
+      "state": "failed",
+      "tasks": {
+        "evaluate": "success",
+        "prepare": "success",
+        "publish": "upstream_failed",
+        "validate": "failed"
+      },
+      "report_sha256": "be2215828edcaab25b582809582a072fd97b22125968e1b769aac2faf13a2e29",
+      "release_sha256": null
+    },
+    {
+      "version": "candidate-v2",
+      "dag_run_id": "manual__2026-12-21T16:18:00.018230+00:00",
+      "pipeline_id": "226b0c75bf2d4ff2be98bd0e412ce4c8",
+      "state": "success",
+      "tasks": {
+        "evaluate": "success",
+        "prepare": "success",
+        "publish": "success",
+        "validate": "success"
+      },
+      "report_sha256": "9ce406514e91f3a7dd2121436ad293717187a8c852d86dfbe5f83b72ce5ec894",
+      "release_sha256": "ce590a14f86e8a41f392bd69181e830b859ebc10a6c3ca2a052c5bcd337ba506"
+    }
+  ]
+}

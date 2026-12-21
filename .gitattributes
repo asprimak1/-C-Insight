@@ -1,3 +1,4 @@
 data/bme280/* -text
 *.jsonl text eol=lf
+artifacts/candidate-v2/*.json text eol=lf
 *.py text eol=lf

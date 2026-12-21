@@ -1,0 +1,68 @@
+{
+  "experiment_id": "1",
+  "trace_id": "tr-6a4c708cd2e547313517fe91e0f1d193",
+  "status": "OK",
+  "spans": [
+    {
+      "span_id": "b398e74f07e785ee",
+      "parent_span_id": null,
+      "name": "analyze_variable",
+      "type": "CHAIN",
+      "status": "OK",
+      "duration_ms": 1472.47,
+      "inputs": {
+        "case_id": "D06",
+        "version": "candidate",
+        "mode": "live",
+        "model": "openai/gpt-4.1-mini"
+      },
+      "outputs": {
+        "lines": [
+          1200
+        ]
+      }
+    },
+    {
+      "span_id": "772d6f0bec913ebc",
+      "parent_span_id": "b398e74f07e785ee",
+      "name": "prepare_context",
+      "type": "CHAIN",
+      "status": "OK",
+      "duration_ms": 0.45,
+      "outputs": {
+        "user_prompt_chars": 3375
+      }
+    },
+    {
+      "span_id": "9293043eb0caa60a",
+      "parent_span_id": "b398e74f07e785ee",
+      "name": "llm_request",
+      "type": "LLM",
+      "status": "OK",
+      "duration_ms": 1469.99,
+      "inputs": {
+        "model": "openai/gpt-4.1-mini",
+        "user_prompt_chars": 3375
+      },
+      "outputs": {
+        "lines": [
+          1200
+        ],
+        "latency_ms": 1467
+      }
+    },
+    {
+      "span_id": "23bd22547b162814",
+      "parent_span_id": "b398e74f07e785ee",
+      "name": "evaluate",
+      "type": "EVALUATOR",
+      "status": "OK",
+      "duration_ms": 0.41,
+      "outputs": {
+        "tp": 0,
+        "fp": 1,
+        "fn": 4
+      }
+    }
+  ]
+}

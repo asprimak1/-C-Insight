@@ -20,7 +20,7 @@
 | `fix` | Исправление ошибки | `fix(eval): ignore duplicate line numbers` |
 | `refactor` | Изменение кода с сохранением поведения | `refactor(llm): extract response validation` |
 | `test` | Тесты | `test(eval): cover empty predictions` |
-| `eval` | Тесты | `eval: add trial eval test with llm request` |
+| `eval` | Результаты эксперимента | `eval: record full baseline and candidate evaluation results` |
 | `docs` | Документация | `docs: update setup instructions` |
 | `perf` | Оптимизация | `perf(parser): reuse the syntax tree` |
 | `build` | Сборка и зависимости | `build: pin tree-sitter versions` |
@@ -41,22 +41,14 @@ and distort the evaluation results.
 Несовместимое изменение отмечаем знаком `!` перед двоеточием, например `feat(api)!: rename lines to source_lines`.
 
 
-## Формат описания модуля докстрингами
+## Как описать модуль
+
+В начале файла достаточно объяснить, что делает модуль, откуда он берёт данные и что оставляет после запуска. Пример для [replay.py](replay.py) показывает, почему скрипт можно запускать без ключа.
 
 ```python
-"""
-Краткое назначение модуля.
+"""Повторно оценивает сохранённые ответы Candidate без обращения к OpenRouter.
 
-Общее описание принципа работы.
-
-Основные задачи:
-    - ...
-    - ...
-
-Входные данные:
-    ...
-
-Выходные данные:
-    ...
+Сверяет хеши запросов, применяет правила Tree-sitter и записывает
+ответы и отчёт в отдельный каталог. Исходный прогон остаётся без изменений.
 """
 ```
