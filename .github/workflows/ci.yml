@@ -1,0 +1,30 @@
+name: C-Insight CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+    contents: read
+
+jobs:
+    verify:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+
+        steps:
+            - uses: actions/checkout@v6
+
+            - name: Build, evaluate and test
+              run: docker build --progress=plain -t "c-insight:$GITHUB_SHA" .
+
+            - name: Start API
+              id: start
+              run: docker run -d --name ci-api -p 127.0.0.1:8001:8000 "c-insight:$GITHUB_SHA"
+
+            - name: Smoke test
+              run: python3 smoke.py 8001
+
+            - name: Show API logs and remove container
+              if: always() && steps.start.outcome == 'success'
+              run: |
+                docker logs ci-api
+                docker rm -f ci-api
